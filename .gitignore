@@ -1,0 +1,19 @@
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Thong tin bao mat
+.env
+.env.*
+
+# Co so du lieu SQLite
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# File tam
+.vscode/
+.DS_Store
