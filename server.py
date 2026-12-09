@@ -8,6 +8,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
+from business_rules import price_after_flash
 
 ROOT=Path(__file__).resolve().parent
 DBPATH=Path(os.environ.get('NIKE_DB_PATH',str(ROOT/'nike_demo.sqlite3')))
@@ -186,7 +187,7 @@ def current_flash(c):
  return active
 
 def effective_price(price,percent):
- return max(1,(int(price)*(100-int(percent))+50)//100)
+    return price_after_flash(price, percent)
 
 def products_with(c,only_visible=False):
  pp=public_product(c)
