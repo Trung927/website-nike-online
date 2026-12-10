@@ -1,0 +1,63 @@
+name: Nike Online - CI (Sprint 2)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install requests
+
+      - name: Syntax check
+        run: python -m compileall -q server.py test_*.py
+
+      - name: Unit tests Sprint 2
+        run: python -m unittest -v test_sprint2_permissions test_sprint2_stock
+
+      - name: TDD tests
+        run: |
+          if [ -f test_business_rules.py ]; then
+            python -m unittest -v test_business_rules
+          else
+            echo "TDD tests not integrated yet"
+          fi
+
+      - name: API regression
+        run: python test_api.py
+
+      - name: V4.1 regression
+        run: python test_v41.py
+
+      - name: STAFF permissions regression
+        run: python test_staff.py
+
+      - name: V4.3 regression
+        run: python test_v43.py
+
+      - name: COD regression
+        run: |
+          if [ -f test_sprint1_cod.py ]; then
+            python test_sprint1_cod.py
+          else
+            echo "COD test not found"
+          fi
