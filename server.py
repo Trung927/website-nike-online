@@ -275,6 +275,19 @@ def parse_int(value,name,minimum=None):
  if minimum is not None and n<minimum:fail(name+f' phải ≥ {minimum}.')
  return n
 
+def validate_stock_adjustment(new_stock, reason):
+ # Dữ liệu JSON có thể là chuỗi số hoặc số nguyên; không chấp nhận bool, float hoặc số âm.
+ if isinstance(new_stock,bool) or not (
+     isinstance(new_stock,int) or
+     isinstance(new_stock,str) and re.fullmatch(r'[0-9]+',new_stock.strip())
+ ):
+  fail('Tồn mới phải là số nguyên không âm.')
+ new_qty=int(new_stock)
+ if new_qty<0:fail('Tồn mới phải là số nguyên không âm.')
+ if not isinstance(reason,str) or not (5<=len(reason.strip())<=200):
+  fail('Lý do điều chỉnh tồn kho phải có từ 5 đến 200 ký tự.')
+ return new_qty,reason.strip()
+
 def string(v,n=300):return str(v or '').strip()[:n]
 
 def bootstrap(c,u):
@@ -584,13 +597,15 @@ def data_action(c,u,data):
   c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,stock,'Tạo SKU',actor,NOW()))
   return {'ok':True}
  if action=='stock_adjust':
-  vid=parse_int(data.get('variant_id'),'SKU',1);new_qty=parse_int(data.get('stock'),'Tồn mới',0)
+  vid=parse_int(data.get('variant_id'),'SKU',1)
+  new_qty,reason=validate_stock_adjustment(data.get('stock'),data.get('reason'))
   v=one(c,'SELECT stock FROM variants WHERE id=?',(vid,))
   if not v:fail('SKU không tồn tại.')
   diff=new_qty-v['stock']
-  if not string(data.get('reason')):fail('Điều chỉnh tồn phải có lý do.')
+  if diff==0:fail('Tồn mới trùng tồn hiện tại; không phát sinh điều chỉnh.')
   c.execute('UPDATE variants SET stock=? WHERE id=?',(new_qty,vid))
-  c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,diff,string(data.get('reason')),actor,NOW()))
+  c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,diff,reason,actor,NOW()))
+  audit(c,actor,action,'SKU '+str(vid)+'; chênh lệch '+str(diff)+'; '+reason)
   return {'ok':True}
  if action=='po_create':
   vid=parse_int(data.get('variant_id'),'SKU',1);qty=parse_int(data.get('qty'),'Số lượng',1);cost=parse_int(data.get('unit_cost'),'Giá nhập',0)
