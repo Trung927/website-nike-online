@@ -8,6 +8,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
+from business_rules import price_after_flash
 
 ROOT=Path(__file__).resolve().parent
 DBPATH=Path(os.environ.get('NIKE_DB_PATH',str(ROOT/'nike_demo.sqlite3')))
@@ -186,7 +187,7 @@ def current_flash(c):
  return active
 
 def effective_price(price,percent):
- return max(1,(int(price)*(100-int(percent))+50)//100)
+    return price_after_flash(price, percent)
 
 def products_with(c,only_visible=False):
  pp=public_product(c)
@@ -273,6 +274,19 @@ def parse_int(value,name,minimum=None):
  except:fail(name+' phải là số nguyên.')
  if minimum is not None and n<minimum:fail(name+f' phải ≥ {minimum}.')
  return n
+
+def validate_stock_adjustment(new_stock, reason):
+ # Dữ liệu JSON có thể là chuỗi số hoặc số nguyên; không chấp nhận bool, float hoặc số âm.
+ if isinstance(new_stock,bool) or not (
+     isinstance(new_stock,int) or
+     isinstance(new_stock,str) and re.fullmatch(r'[0-9]+',new_stock.strip())
+ ):
+  fail('Tồn mới phải là số nguyên không âm.')
+ new_qty=int(new_stock)
+ if new_qty<0:fail('Tồn mới phải là số nguyên không âm.')
+ if not isinstance(reason,str) or not (5<=len(reason.strip())<=200):
+  fail('Lý do điều chỉnh tồn kho phải có từ 5 đến 200 ký tự.')
+ return new_qty,reason.strip()
 
 def string(v,n=300):return str(v or '').strip()[:n]
 
@@ -452,7 +466,11 @@ def data_action(c,u,data):
  # STAFF chỉ có quyền thực hiện nghiệp vụ: đơn hàng, kho và hỗ trợ khách.
  # Các lệnh sửa tài khoản, sản phẩm, marketing, tài chính chỉ ADMIN được phép.
  if u['role']=='staff' and action not in {'order_status','assign_driver','return_status','stock_adjust','stock_count','po_create','po_receive','ticket_reply','chat_reply'}:
-  fail('Vai trò STAFF không có quyền thực hiện thao tác này.',403)
+  fail(
+    f'Tài khoản STAFF không có quyền thực hiện thao tác "{action}". '
+    'Vui lòng liên hệ ADMIN.',
+    403
+)
  if action=='category_save':
   name=string(data.get('name'),100);description=string(data.get('description'),300)
   if len(name)<2:fail('Tên danh mục phải có ít nhất hai ký tự.')
@@ -579,13 +597,15 @@ def data_action(c,u,data):
   c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,stock,'Tạo SKU',actor,NOW()))
   return {'ok':True}
  if action=='stock_adjust':
-  vid=parse_int(data.get('variant_id'),'SKU',1);new_qty=parse_int(data.get('stock'),'Tồn mới',0)
+  vid=parse_int(data.get('variant_id'),'SKU',1)
+  new_qty,reason=validate_stock_adjustment(data.get('stock'),data.get('reason'))
   v=one(c,'SELECT stock FROM variants WHERE id=?',(vid,))
   if not v:fail('SKU không tồn tại.')
   diff=new_qty-v['stock']
-  if not string(data.get('reason')):fail('Điều chỉnh tồn phải có lý do.')
+  if diff==0:fail('Tồn mới trùng tồn hiện tại; không phát sinh điều chỉnh.')
   c.execute('UPDATE variants SET stock=? WHERE id=?',(new_qty,vid))
-  c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,diff,string(data.get('reason')),actor,NOW()))
+  c.execute('INSERT INTO stock_log(variant_id,delta,reason,actor,created) VALUES(?,?,?,?,?)',(vid,diff,reason,actor,NOW()))
+  audit(c,actor,action,'SKU '+str(vid)+'; chênh lệch '+str(diff)+'; '+reason)
   return {'ok':True}
  if action=='po_create':
   vid=parse_int(data.get('variant_id'),'SKU',1);qty=parse_int(data.get('qty'),'Số lượng',1);cost=parse_int(data.get('unit_cost'),'Giá nhập',0)
