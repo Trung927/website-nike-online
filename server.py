@@ -453,7 +453,11 @@ def data_action(c,u,data):
  # STAFF chỉ có quyền thực hiện nghiệp vụ: đơn hàng, kho và hỗ trợ khách.
  # Các lệnh sửa tài khoản, sản phẩm, marketing, tài chính chỉ ADMIN được phép.
  if u['role']=='staff' and action not in {'order_status','assign_driver','return_status','stock_adjust','stock_count','po_create','po_receive','ticket_reply','chat_reply'}:
-  fail('Vai trò STAFF không có quyền thực hiện thao tác này.',403)
+  fail(
+    f'Tài khoản STAFF không có quyền thực hiện thao tác "{action}". '
+    'Vui lòng liên hệ ADMIN.',
+    403
+)
  if action=='category_save':
   name=string(data.get('name'),100);description=string(data.get('description'),300)
   if len(name)<2:fail('Tên danh mục phải có ít nhất hai ký tự.')
